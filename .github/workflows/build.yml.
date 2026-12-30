@@ -1,0 +1,55 @@
+name: Build Zalith 32-bit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get Zalith 2.9.3 source
+        uses: actions/checkout@v6
+        with:
+          repository: ZalithLauncher/ZalithLauncher2
+          ref: 2.9.3
+          submodules: recursive
+
+      - name: Get my patch
+        uses: actions/checkout@v6
+        with:
+          path: my-patch
+
+      - name: Apply patch
+        run: unzip -o my-patch/zalith-rust-hook-patch.zip
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Set up NDK
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - name: Build Rust hook
+        run: sh ZalithLauncher/src/main/jni/rust_hook/build.sh
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:assembleDebug -Darch=arm
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zalith-32bit-apk
+          path: ZalithLauncher/build/outputs/apk/debug/*.apk
